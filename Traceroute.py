@@ -67,6 +67,27 @@ class IcmpHelperLibrary:
         __ipTimeout = 30
         __ttl = 255                     # Time to live
         __packetRTT = 0                 # packet RTT
+        __type3ErrorCodes = {0: "Net Unreachable",
+                             1: "Host Unreachable",
+                             2: "Protocol Unreachable",
+                             3: "Port Unreachable",
+                             4: "Fragmentation Needed and Don't Fragment was Set",
+                             5: "Source Route Failed",
+                             6: "Destination Network Unknown",
+                             7: "Destination Host Unknown",
+                             8: "Source Host Isolated",
+                             9: "Communication with Destination Network is Administratively Prohibited",
+                             10: "Communications with Destination Host is Administratively Prohibited",
+                             12: "Destination Host Unreachable for Type of Service",
+                             13: "Communication Administratively Prohibited",
+                             14: "Host Precedence Violation",
+                             15: "Precedence cutoff in effect"
+
+        }
+        __type11ErrorCodes = {0: "Time to Live exceeded in Transit",
+                              1: "Fragment Reassembly Time Exceeded"
+
+        }
 
         __DEBUG_IcmpPacket = False      # Allows for debug output
 
@@ -308,23 +329,27 @@ class IcmpHelperLibrary:
                     icmpType, icmpCode = recvPacket[20:22]
 
                     if icmpType == 11:                          # Time Exceeded
-                        print("  TTL=%d    RTT=%.0f ms    Type=%d    Code=%d    %s" %
+                        errorCodeMessage = self.__type11ErrorCodes[icmpCode]
+                        print("  TTL=%d    RTT=%.0f ms    Type=%d    Code=%d    %s    %s" %
                                 (
                                     self.getTtl(),
                                     (timeReceived - pingStartTime) * 1000,
                                     icmpType,
                                     icmpCode,
+                                    errorCodeMessage,
                                     addr[0]
                                 )
                               )
 
                     elif icmpType == 3:                         # Destination Unreachable
-                        print("  TTL=%d    RTT=%.0f ms    Type=%d    Code=%d    %s" %
+                        errorCodeMessage = self.__type3ErrorCodes[icmpCode]
+                        print("  TTL=%d    RTT=%.0f ms    Type=%d    Code=%d    %s   %s" %
                                   (
                                       self.getTtl(),
                                       (timeReceived - pingStartTime) * 1000,
                                       icmpType,
                                       icmpCode,
+                                      errorCodeMessage,
                                       addr[0]
                                   )
                               )
@@ -661,10 +686,14 @@ def main():
 
     # Choose one of the following by uncommenting out the line
     #icmpHelperPing.sendPing("209.233.126.254")
-    icmpHelperPing.sendPing("www.google.com")
-    # icmpHelperPing.sendPing("gaia.cs.umass.edu")
+    #icmpHelperPing.sendPing("www.google.com")
+    #icmpHelperPing.sendPing("gaia.cs.umass.edu")
+    # type 3 ping
+    #icmpHelperPing.sendPing("192.168.1.254")
+    # type 11 ping
+    icmpHelperPing.sendPing("200.229.91.30")
     # icmpHelperPing.traceRoute("164.151.129.20")
-    # icmpHelperPing.traceRoute("122.56.99.243")
+    #icmpHelperPing.traceRoute("122.56.99.243")
     # icmpHelperPing.traceRoute("https://www.toureiffel.paris/en")
 
 
