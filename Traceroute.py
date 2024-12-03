@@ -66,6 +66,7 @@ class IcmpHelperLibrary:
         __packetSequenceNumber = 0      # Valid values are 0-65535 (unsigned short, 16 bits)
         __ipTimeout = 30
         __ttl = 255                     # Time to live
+        __lostPackets = 0
         __packetRTT = 0                 # packet RTT
         __type3ErrorCodes = {0: "Net Unreachable",
                              1: "Host Unreachable",
@@ -125,6 +126,12 @@ class IcmpHelperLibrary:
         def getPacketRTT(self):
             return self.__packetRTT
 
+        def getLostPackets(self):
+            return self.__lostPackets
+
+        def getDestinationIP(self):
+            return self.__destinationIpAddress
+
         # ############################################################################################################ #
         # IcmpPacket Class Setters                                                                                     #
         #                                                                                                              #
@@ -159,6 +166,9 @@ class IcmpHelperLibrary:
 
         def setPacketRTT(self,rtt):
             self.__packetRTT = rtt
+
+        def setLostPackets(self,num):
+            self.__lostPackets = num
 
         # ############################################################################################################ #
         # IcmpPacket Class Private Functions                                                                           #
@@ -247,40 +257,34 @@ class IcmpHelperLibrary:
             receivedPacketIdent = icmpReplyPacket.getIcmpIdentifier()
             receivedPacketRawData = icmpReplyPacket.getIcmpData()
 
-            # initialize valid variable and erro statement
+            # initialize valid variable and error statement
             isValid = True
-            errorStatement = "The following did not match: "
+            errorStatement = "The received packet did not match"
 
             # Check to see if data returns unchanged
-            print(f"Expected Seq: {originalPacketSeq} Received Seq: {receivedPacketSeq}")  # debug message
+
             if originalPacketSeq != receivedPacketSeq:
                 icmpReplyPacket.setIcmpSequenceNumberIsValid(False)
-                errorStatement += "Sequence Number, "
+                print(errorStatement)
+                print(f"Expected Seq: {originalPacketSeq} Received Seq: {receivedPacketSeq}")  # debug message
                 isValid = False
 
-            print(f"Expected Identifier: {originalPacketIdent}  Received Identifier: {receivedPacketIdent}")
             if originalPacketIdent != receivedPacketIdent:
                 icmpReplyPacket.setIcmpIdentifierIsValid(False)
-                errorStatement += "Identifier, "
+                print(errorStatement)
+                print(f"Expected Identifier: {originalPacketIdent}  Received Identifier: {receivedPacketIdent}")
                 isValid = False
 
-            print(f"Expected Raw Data: {originalRawData}  Received Raw Data: {receivedPacketRawData}")
             if originalRawData != receivedPacketRawData:
                 icmpReplyPacket.setIcmpDataIsValid(False)
-                errorStatement += "Raw Data"
+                print(errorStatement)
+                print(f"Expected Raw Data: {originalRawData}  Received Raw Data: {receivedPacketRawData}")
                 isValid = False
 
             icmpReplyPacket.setIsValidResponse(isValid)
 
-            # print comparison results
             if isValid is True:
                 print("The received packet matches the sent packet")
-            else:
-                print(errorStatement)
-
-
-
-
 
         # ############################################################################################################ #
         # IcmpPacket Class Public Functions                                                                            #
@@ -340,6 +344,8 @@ class IcmpHelperLibrary:
                                     addr[0]
                                 )
                               )
+                        # increment the number of lost packets
+                        self.__lostPackets += 1
 
                     elif icmpType == 3:                         # Destination Unreachable
                         errorCodeMessage = self.__type3ErrorCodes[icmpCode]
@@ -353,6 +359,8 @@ class IcmpHelperLibrary:
                                       addr[0]
                                   )
                               )
+                        # increment the number of lost packets
+                        self.__lostPackets += 1
 
                     elif icmpType == 0:                         # Echo Reply
                         icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
@@ -360,7 +368,7 @@ class IcmpHelperLibrary:
                         rtt = (timeReceived - pingStartTime) * 1000
                         self.setPacketRTT(rtt)
                         icmpReplyPacket.printResultToConsole(self.getTtl(), timeReceived, pingStartTime, addr)
-                        return      # Echo reply is the end and therefore should return
+                        return addr[0]  # Echo reply is the end and therefore should return
 
                     else:
                         print("error")
@@ -601,24 +609,30 @@ class IcmpHelperLibrary:
     #                                                                                                                  #
     #                                                                                                                  #
     # ################################################################################################################ #
-    def __sendIcmpEchoRequest(self, host):
+    def __sendIcmpEchoRequest(self, host, ttl, trace):
         print("sendIcmpEchoRequest Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        # initialize list to hold all rtt values
+        # initialize variables
         list_of_rtt = []
+        lost_packets = 0
 
         for i in range(4):
             # Build packet
             icmpPacket = IcmpHelperLibrary.IcmpPacket()
 
+            icmpPacket.setTtl(ttl)                          # set the ttl for the packet
+
             randomIdentifier = (os.getpid() & 0xffff)      # Get as 16 bit number - Limit based on ICMP header standards
-                                                           # Some PIDs are larger than 16 bit
 
             packetIdentifier = randomIdentifier
             packetSequenceNumber = i
 
             icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)  # Build ICMP for IP payload
             icmpPacket.setIcmpTarget(host)
-            icmpPacket.sendEchoRequest()                                                # Build IP
+
+            ip_reached = icmpPacket.sendEchoRequest()                          # Send echo request and get address back
+            destination_ip = icmpPacket.getDestinationIP()
+
+            lost_packets += icmpPacket.getLostPackets()
 
             list_of_rtt.append(icmpPacket.getPacketRTT())                               # add rtt of packet sent to list
 
@@ -626,16 +640,20 @@ class IcmpHelperLibrary:
             icmpPacket.printIcmpPacket_hex() if self.__DEBUG_IcmpHelperLibrary else 0
             # we should be confirming values are correct, such as identifier and sequence number and data
 
+        # If pings used within a traceroute
+        if trace is True:
+            if ip_reached == destination_ip:
+                return True
+            return False
         # calculate min/max/average RTT from the 4 pings
         min_rtt = list_of_rtt[0]
         max_rtt = list_of_rtt[0]
         sum_rtt = 0
-        count = 0
+        count = 4 - lost_packets
 
         for rtt in list_of_rtt:
-            print(rtt)
+            # print(rtt)
             sum_rtt += rtt
-            count += 1
             if rtt <= min_rtt:
                 min_rtt = rtt
             elif rtt > max_rtt:
@@ -643,21 +661,26 @@ class IcmpHelperLibrary:
 
         average_rtt = sum_rtt/count
 
-        packet_loss_percent = (1 - (count/4)) * 100
+        packet_loss_percent = (lost_packets/4) * 100
         # add some space in the console
         print()
         print()
         print(f" 4 packets sent, {count} received, {packet_loss_percent}% packet loss min/max/ave RTT: ",
               min_rtt, max_rtt, average_rtt)
 
-
-
-
     def __sendIcmpTraceRoute(self, host):
         print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
         # Build code for trace route here
+        reached_destination = False
+        ttl = 0
+        while reached_destination is False:
+            # send pings with increasing TTL
+            ttl += 1
+            reached_destination = self.__sendIcmpEchoRequest(host, ttl, True)
 
-    # ################################################################################################################ #
+
+
+        # ################################################################################################################ #
     # IcmpHelperLibrary Public Functions                                                                               #
     #                                                                                                                  #
     #                                                                                                                  #
@@ -666,7 +689,8 @@ class IcmpHelperLibrary:
     # ################################################################################################################ #
     def sendPing(self, targetHost):
         print("ping Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        self.__sendIcmpEchoRequest(targetHost)
+        # set host, ttl, and traceroute False
+        self.__sendIcmpEchoRequest(targetHost, 255, False)
 
     def traceRoute(self, targetHost):
         print("traceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
@@ -686,13 +710,13 @@ def main():
 
     # Choose one of the following by uncommenting out the line
     #icmpHelperPing.sendPing("209.233.126.254")
-    #icmpHelperPing.sendPing("www.google.com")
+    icmpHelperPing.sendPing("www.google.com")
     #icmpHelperPing.sendPing("gaia.cs.umass.edu")
     # type 3 ping
     #icmpHelperPing.sendPing("192.168.1.254")
     # type 11 ping
-    icmpHelperPing.sendPing("200.229.91.30")
-    # icmpHelperPing.traceRoute("164.151.129.20")
+    #icmpHelperPing.sendPing("200.229.91.30")
+    #icmpHelperPing.traceRoute("164.151.129.20")
     #icmpHelperPing.traceRoute("122.56.99.243")
     # icmpHelperPing.traceRoute("https://www.toureiffel.paris/en")
 
