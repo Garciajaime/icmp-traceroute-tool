@@ -283,8 +283,8 @@ class IcmpHelperLibrary:
 
             icmpReplyPacket.setIsValidResponse(isValid)
 
-            if isValid is True:
-                print("The received packet matches the sent packet")
+            # if isValid is True:
+            # print("The received packet matches the sent packet")
 
         # ############################################################################################################ #
         # IcmpPacket Class Public Functions                                                                            #
@@ -301,11 +301,11 @@ class IcmpHelperLibrary:
             self.__dataRaw = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
             self.__packAndRecalculateChecksum()
 
-        def sendEchoRequest(self):
+        def sendEchoRequest(self, printPing):
             if len(self.__icmpTarget.strip()) <= 0 | len(self.__destinationIpAddress.strip()) <= 0:
                 self.setIcmpTarget("127.0.0.1")
-
-            print("Pinging (" + self.__icmpTarget + ") " + self.__destinationIpAddress)
+            if printPing is True:
+                print("Pinging (" + self.__icmpTarget + ") " + self.__destinationIpAddress)
 
             mySocket = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP)
             mySocket.settimeout(self.__ipTimeout)
@@ -614,6 +614,7 @@ class IcmpHelperLibrary:
         # initialize variables
         list_of_rtt = []
         lost_packets = 0
+        printPing = True
 
         for i in range(4):
             # Build packet
@@ -629,12 +630,14 @@ class IcmpHelperLibrary:
             icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)  # Build ICMP for IP payload
             icmpPacket.setIcmpTarget(host)
 
-            ip_reached = icmpPacket.sendEchoRequest()                          # Send echo request and get address back
+            ip_reached = icmpPacket.sendEchoRequest(printPing)               # Send echo request and get address back
             destination_ip = icmpPacket.getDestinationIP()
 
             lost_packets += icmpPacket.getLostPackets()
 
             list_of_rtt.append(icmpPacket.getPacketRTT())                               # add rtt of packet sent to list
+
+            printPing = False
 
             icmpPacket.printIcmpPacketHeader_hex() if self.__DEBUG_IcmpHelperLibrary else 0
             icmpPacket.printIcmpPacket_hex() if self.__DEBUG_IcmpHelperLibrary else 0
@@ -665,6 +668,7 @@ class IcmpHelperLibrary:
         # add some space in the console
         print()
         print()
+        print("--------------------Packet Statistics---------------------------")
         print(f" 4 packets sent, {count} received, {packet_loss_percent}% packet loss min/max/ave RTT: ",
               min_rtt, max_rtt, average_rtt)
 
@@ -707,18 +711,28 @@ class IcmpHelperLibrary:
 def main():
     icmpHelperPing = IcmpHelperLibrary()
 
-
     # Choose one of the following by uncommenting out the line
+
     #icmpHelperPing.sendPing("209.233.126.254")
     icmpHelperPing.sendPing("www.google.com")
     #icmpHelperPing.sendPing("gaia.cs.umass.edu")
+    #icmpHelperPing.sendPing("www.toureiffel.paris")
+    # icmpHelperPing.sendPing("www.yahoo.co.jp")
+
     # type 3 ping
-    #icmpHelperPing.sendPing("192.168.1.254")
+    # icmpHelperPing.sendPing("192.168.1.254")
     # type 11 ping
-    #icmpHelperPing.sendPing("200.229.91.30")
-    #icmpHelperPing.traceRoute("164.151.129.20")
-    #icmpHelperPing.traceRoute("122.56.99.243")
-    # icmpHelperPing.traceRoute("https://www.toureiffel.paris/en")
+    # icmpHelperPing.sendPing("200.229.91.30")
+
+    # TraceRoutes
+    # icmpHelperPing.traceRoute("164.151.129.20")
+    # icmpHelperPing.traceRoute("122.56.99.243")
+    #icmpHelperPing.traceRoute("200.10.227.250")
+
+
+    # International trace routes
+    # icmpHelperPing.traceRoute("172.66.131.192")  #eiffel tower website
+    # icmpHelperPing.traceRoute("182.22.31.124")   # Yahoo Japan
 
 
 if __name__ == "__main__":
